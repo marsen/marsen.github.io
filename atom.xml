@@ -12,7 +12,26 @@
   <rights>All rights reserved 2026, Marsen L.</rights>
   <subtitle>waiting to load</subtitle>
   <title>Marsen's Blog</title>
-  <updated>2026-12-05T16:24:41.399Z</updated>
+  <updated>2026-12-22T08:24:32.471Z</updated>
+  <entry>
+    <author>
+      <name>Marsen L.</name>
+      <email>admin@marsen.me</email>
+    </author>
+    <category term="實作筆記" scheme="https://blog.marsen.me/tags/%E5%AF%A6%E4%BD%9C%E7%AD%86%E8%A8%98/"/>
+    <content>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>我使用 AI 開發一陣子了，最常使用的模式是團隊代理模式。</p><p>但老實說目前的 AI 在思考的品質上，仍有很多細節我無法對齊。</p><p>所以我會花比較多時間討論需求。</p><p>由我來主導分析工作，AI 比較像是一個引導者，我們一起做腦力激盪，它幫我收集資料、與我辯論，由我下決策。</p><p>同時間團隊的子代理也在忙它們的任務，由於我有設定一些邊界（資安、金錢、底層大原則等），當它們遇到這些邊界的時候，需要詢問我的意見。</p><p>但是對我來說，我的注意力會被切碎。</p><p>這篇記錄我怎麼找解法，最後用一個 hook 加狀態列緩解。</p><h2 id="先說結論"><a href="#先說結論" class="headerlink" title="先說結論"></a>先說結論</h2><ul><li>瓶頸不在 agent，在人的注意力</li><li>主流的多 agent 工具解決的是「並行」，不是「不被打斷」</li><li>規則寫在記憶或 <code>CLAUDE.md</code> 沒用，長對話會被稀釋，AI 會失憶跳針</li><li>要靠<strong>機制</strong>：hook 定期提醒焦點、狀態列顯示焦點和 context 用量、對話太長就 <code>/clear</code></li></ul><h2 id="主流工具在解決什麼"><a href="#主流工具在解決什麼" class="headerlink" title="主流工具在解決什麼"></a>主流工具在解決什麼</h2><p>先找工具，結果發現主流工具（Claude Squad、cmux、Conductor、Superset、Warp）解的是另一個問題：</p><table><thead><tr><th>問題</th><th>工具怎麼解</th></tr></thead><tbody><tr><td>多個 agent 改到同一批檔案</td><td>每個 agent 一個 git worktree</td></tr><tr><td>agent 跑很久，人在乾等</td><td>同時開 3～5 件</td></tr><tr><td>不知道哪個在等你</td><td>亮燈、通知、狀態列</td></tr><tr><td>開工收尾很煩</td><td>一鍵開任務、看 diff、開 PR</td></tr></tbody></table><p>它們的假設是：<strong>agent 太慢，人的注意力夠用</strong>。所以目標是讓人同時盯更多 agent。</p><p>我的狀況剛好相反，agent 產出比我消化得快，再並行只會更糟。</p><p>另外，主流做法是<strong>人當分派者</strong>：你開好幾個 agent，自己切過去看。</p><p>我用的是<strong>上級 agent 分派</strong>：一個主 agent 派子代理，結果全部從同一個窗口回來。</p><p>窗口不懂得排隊，就會一直打斷我。</p><h2 id="收件匣類的新工具"><a href="#收件匣類的新工具" class="headerlink" title="收件匣類的新工具"></a>收件匣類的新工具</h2><p>有一類新工具在做「一次一件」：</p><ul><li><a href="https://github.com/Gaurav-Gosain/tuios">TUIOS</a>：終端機視窗管理器，有 Inbox 收集各 agent 的核准、問題、完成。透過 Claude Code 的 hooks 整合，也支援 Codex、Gemini CLI</li><li><a href="https://github.com/elecnix/your-attention">your-attention</a>：所有 agent 的問題排成一個佇列，一次一張卡片</li><li><a href="https://github.com/wookat/attnbox">attnbox</a>：讀 agent 的紀錄，告訴你誰在等你</li></ul><p>your-attention 和 attnbox 都還很早期，多半是一個人在維護；TUIOS 用的人比較多，但也是以一個人為主。</p><p>我還不敢馬上使用。</p><h2 id="演講：Your-Attention-Is-the-Bottleneck"><a href="#演講：Your-Attention-Is-the-Bottleneck" class="headerlink" title="演講：Your Attention Is the Bottleneck"></a>演講：Your Attention Is the Bottleneck</h2><p>Zack Proser 在 AI Engineer Europe 2026 的演講 <a href="https://www.ai.engineer/talks/so9l_MwS2yg-your-attention-is-bottleneck-not-your-agents">Your Attention Is the Bottleneck, Not Your Agents</a> 講的就是這件事。</p><p>重點是工作方法，不是工具：</p><ol><li><p>過濾後再給人，不看原始訊息流</p><p>→ 我沒做，所以總是被打斷</p></li><li><p>先專注確認方向，然後離開，結果回來再看</p><p>→ 單一的工作可以這樣，但是如果我又開始了其他的工作 B，前一個工作 A 的回應，會打斷我的工作 B</p></li><li><p>結果到你面前前先過三道驗證：程式（lint、test）、行為（agent 自己跑瀏覽器）、需求（另一個 agent 對照需求審）</p><p>→ 程式有加測試，網站有做測試（Playwright），有設定 agent 審核</p><p>→ 對多工互擾的幫助不大</p></li><li><p>不委派你還審不了的事</p><p>→ 我覺得太理想化，有些事情就是需要做做看才會有想法</p></li><li><p>定期回顧紀錄，把重複的問題做成 skill</p><p>→ 同意回顧紀錄，但個人覺得 skill 有時候能力有限</p></li><li><p>省下的時間不要塞更多工作</p><p>→ 思考中，因為省下的時間不用也會流失，所以很難不去用，可能要找別的事情來做（讀書、聽音樂之類的）</p></li></ol><p>另一篇 <a href="https://agentpatterns.ai/human/attention-management-parallel-agents/">Developer as CPU Scheduler</a> 的說法也很好：把人的注意力當成 CPU 來排程，瓶頸是審查能力，不是產出速度。所以要限制同時進行的件數（WIP），而不是一直加開 agent。</p><p>→ 這我也要思考一下，不是新觀念但是實務應用上使用的很少，軟體與工廠的思維有時很難強制執行 WIP</p><h2 id="為什麼寫規則沒用"><a href="#為什麼寫規則沒用" class="headerlink" title="為什麼寫規則沒用"></a>為什麼寫規則沒用</h2><p>我在記憶裡寫了「不打斷，先記 PBI（待辦項目）」。實際上效果很差。</p><p>原因是長對話時，前面的規則會被稀釋，AI 會失憶、跳針，一次又丟三個問題給你。</p><p>這不是規則寫得不好，是 AI 的已知弱點。所以不能靠它「記得」，要讓機制強制做到。</p><h2 id="Hook-是什麼"><a href="#Hook-是什麼" class="headerlink" title="Hook 是什麼"></a>Hook 是什麼</h2><p>Hook 是<strong>事件發生時，工具自動執行的指令</strong>。觸發的是工具，不是 AI，AI 忘記也沒差。</p><p>最熟悉的例子是 git 的 <code>pre-commit</code>：每次 commit 前自動跑 lint，沒過就擋下。</p><p>AI 程式工具的 hook 是同一個概念，事件換成「你送出訊息時」、「AI 要執行工具前」、「回完一輪時」。</p><p>不只 Claude Code 有，Codex、Gemini CLI、opencode 都有類似機制，只是設定方式不同。</p><h2 id="三個做法，可以混用"><a href="#三個做法，可以混用" class="headerlink" title="三個做法，可以混用"></a>三個做法，可以混用</h2><table><thead><tr><th>做法</th><th>擋什麼</th></tr></thead><tbody><tr><td>結果不進主對話（背景工作階段，結果寫進 PBI）</td><td>外來的打斷</td></tr><tr><td>用 hook 定期提醒焦點</td><td>AI 自己忘記</td></tr><tr><td>一個主題一個工作階段，太長就 <code>/clear</code></td><td>對話太長，跳針的根本原因</td></tr></tbody></table><p>這篇實作後兩個，搭配第一個做法一起用。</p><p>看一下效果：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">~/my-project (main) [Opus 5.5] ctx:30% 5h:25% 7d:3%</span><br><span class="line">▶ 交辦中：#385（team-385）、#379 排序評估（eval-379）｜#354 等 #385｜Blog 預覽 4000 開著</span><br><span class="line">⏵⏵ auto mode on · 1 shell · ← 2 agents · ↓ to manage</span><br></pre></td></tr></table></figure><p>可以看到在 Claude Code 畫面中多了一個交辦中的區塊，列出目前交辦的多筆 PBI。</p><p>hook 和狀態列只負責提醒和顯示，不會幫我排隊。不打斷我，靠的是搭配「結果寫進 PBI」的做法：子代理做完先記在 PBI，直到我說「下一個」，AI 才提下一個任務或是待我決策的事情。</p><p>我也可以隨時瞥一眼，就能了解概況。</p><h2 id="實作"><a href="#實作" class="headerlink" title="實作"></a>實作</h2><h3 id="焦點檔"><a href="#焦點檔" class="headerlink" title="焦點檔"></a>焦點檔</h3><p>一個普通文字檔，一行就好，不綁 Claude：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">~/.agent-focus/&lt;專案名&gt;.txt</span><br></pre></td></tr></table></figure><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">交辦中：#385（team-385）、#379 排序評估（eval-379）｜#354 等 #385｜Blog 預覽 4000 開著</span><br></pre></td></tr></table></figure><p>內容格式可以自訂，由 AI 在換主題時更新。它還是可能忘，但下面兩個地方都看得到，過時了一眼就知道。</p><h3 id="狀態列"><a href="#狀態列" class="headerlink" title="狀態列"></a>狀態列</h3><p>在原本的狀態列加兩件事：</p><ol><li><code>ctx:%</code> 變色：&lt;50% 綠、&lt;70% 黃、其餘紅</li><li>第二行顯示焦點檔</li></ol><p>另外把 context 用量寫到一個 state 檔，給 hook 讀。<br>因為 <code>UserPromptSubmit</code> hook 的輸入沒有 context 用量的欄位，只有狀態列拿得到 <code>context_window.used_percentage</code>。</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">input=$(<span class="built_in">cat</span>)</span><br><span class="line">sid=$(<span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$input</span>&quot;</span> | jq -r <span class="string">&#x27;.session_id // empty&#x27;</span>)</span><br><span class="line">used=$(<span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$input</span>&quot;</span> | jq -r <span class="string">&#x27;.context_window.used_percentage // empty&#x27;</span>)</span><br><span class="line"><span class="keyword">if</span> [ -n <span class="string">&quot;<span class="variable">$sid</span>&quot;</span> ] &amp;&amp; [ -n <span class="string">&quot;<span class="variable">$used</span>&quot;</span> ]; <span class="keyword">then</span></span><br><span class="line">  <span class="built_in">mkdir</span> -p <span class="string">&quot;<span class="variable">$HOME</span>/.claude/state&quot;</span> &amp;&amp; <span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$used</span>&quot;</span> &gt; <span class="string">&quot;<span class="variable">$HOME</span>/.claude/state/<span class="variable">$sid</span>.ctx&quot;</span></span><br><span class="line"><span class="keyword">fi</span></span><br></pre></td></tr></table></figure><p>顯示焦點檔的部分，接在狀態列腳本最後：</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">cwd=$(<span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$input</span>&quot;</span> | jq -r <span class="string">&#x27;.workspace.current_dir // .cwd&#x27;</span>)</span><br><span class="line"><span class="comment"># worktree 也對到主專案名</span></span><br><span class="line">root=$(git -C <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span> rev-parse --show-toplevel 2&gt;/dev/null || <span class="built_in">echo</span> <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span>)</span><br><span class="line">common=$(git -C <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span> rev-parse --git-common-dir 2&gt;/dev/null)</span><br><span class="line"><span class="keyword">case</span> <span class="string">&quot;<span class="variable">$common</span>&quot;</span> <span class="keyword">in</span> /*) root=$(<span class="built_in">dirname</span> <span class="string">&quot;<span class="variable">$common</span>&quot;</span>);; <span class="keyword">esac</span></span><br><span class="line">focus_file=<span class="string">&quot;<span class="variable">$HOME</span>/.agent-focus/<span class="subst">$(basename <span class="string">&quot;<span class="variable">$root</span>&quot;</span>)</span>.txt&quot;</span></span><br><span class="line"><span class="keyword">if</span> [ -f <span class="string">&quot;<span class="variable">$focus_file</span>&quot;</span> ]; <span class="keyword">then</span></span><br><span class="line">  <span class="built_in">printf</span> <span class="string">&#x27;▶ %s\n&#x27;</span> <span class="string">&quot;<span class="subst">$(head -n 1 <span class="string">&quot;<span class="variable">$focus_file</span>&quot;</span>)</span>&quot;</span></span><br><span class="line"><span class="keyword">fi</span></span><br></pre></td></tr></table></figure><h3 id="UserPromptSubmit-hook"><a href="#UserPromptSubmit-hook" class="headerlink" title="UserPromptSubmit hook"></a>UserPromptSubmit hook</h3><p>每次送出訊息時跑（背景子代理回報、排程觸發時也會跑，也算進下面的 5 則），做兩件事：</p><ul><li>焦點有變，或距上次 5 則了：用 <code>additionalContext</code> 塞一行給 AI</li><li>context ≥ 50%：用 <code>systemMessage</code> 直接顯示給人看，每跨過一個 10% 只提醒一次</li></ul><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#!/bin/sh</span></span><br><span class="line">input=$(<span class="built_in">cat</span>)</span><br><span class="line">sid=$(<span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$input</span>&quot;</span> | jq -r <span class="string">&#x27;.session_id // empty&#x27;</span>)</span><br><span class="line">cwd=$(<span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$input</span>&quot;</span> | jq -r <span class="string">&#x27;.cwd // empty&#x27;</span>)</span><br><span class="line">[ -z <span class="string">&quot;<span class="variable">$sid</span>&quot;</span> ] &amp;&amp; <span class="built_in">exit</span> 0</span><br><span class="line">state=<span class="string">&quot;<span class="variable">$HOME</span>/.claude/state&quot;</span></span><br><span class="line"><span class="built_in">mkdir</span> -p <span class="string">&quot;<span class="variable">$state</span>&quot;</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># worktree 也對到主專案名</span></span><br><span class="line">root=$(git -C <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span> rev-parse --show-toplevel 2&gt;/dev/null || <span class="built_in">echo</span> <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span>)</span><br><span class="line">common=$(git -C <span class="string">&quot;<span class="variable">$cwd</span>&quot;</span> rev-parse --git-common-dir 2&gt;/dev/null)</span><br><span class="line"><span class="keyword">case</span> <span class="string">&quot;<span class="variable">$common</span>&quot;</span> <span class="keyword">in</span> /*) root=$(<span class="built_in">dirname</span> <span class="string">&quot;<span class="variable">$common</span>&quot;</span>);; <span class="keyword">esac</span></span><br><span class="line">focus_file=<span class="string">&quot;<span class="variable">$HOME</span>/.agent-focus/<span class="subst">$(basename <span class="string">&quot;<span class="variable">$root</span>&quot;</span>)</span>.txt&quot;</span></span><br><span class="line"></span><br><span class="line">context=<span class="string">&quot;&quot;</span></span><br><span class="line"><span class="keyword">if</span> [ -f <span class="string">&quot;<span class="variable">$focus_file</span>&quot;</span> ]; <span class="keyword">then</span></span><br><span class="line">  focus=$(<span class="built_in">head</span> -n 1 <span class="string">&quot;<span class="variable">$focus_file</span>&quot;</span>)</span><br><span class="line">  last=$(<span class="built_in">cat</span> <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.focus&quot;</span> 2&gt;/dev/null)</span><br><span class="line">  n=$(( $(cat &quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.count&quot; <span class="number">2</span>&gt;/dev/null || echo <span class="number">0</span>) + <span class="number">1</span> ))</span><br><span class="line">  <span class="keyword">if</span> [ <span class="string">&quot;<span class="variable">$focus</span>&quot;</span> != <span class="string">&quot;<span class="variable">$last</span>&quot;</span> ] || [ <span class="string">&quot;<span class="variable">$n</span>&quot;</span> -ge 5 ]; <span class="keyword">then</span></span><br><span class="line">    context=<span class="string">&quot;一次只談一點，其餘進佇列（PBI）。焦點檔 <span class="variable">$&#123;focus_file&#125;</span>：<span class="variable">$&#123;focus&#125;</span>&quot;</span></span><br><span class="line">    <span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$focus</span>&quot;</span> &gt; <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.focus&quot;</span></span><br><span class="line">    n=0</span><br><span class="line">  <span class="keyword">fi</span></span><br><span class="line">  <span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$n</span>&quot;</span> &gt; <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.count&quot;</span></span><br><span class="line"><span class="keyword">fi</span></span><br><span class="line"></span><br><span class="line">msg=<span class="string">&quot;&quot;</span></span><br><span class="line">ctx=$(<span class="built_in">cat</span> <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.ctx&quot;</span> 2&gt;/dev/null)</span><br><span class="line"><span class="keyword">if</span> [ -n <span class="string">&quot;<span class="variable">$ctx</span>&quot;</span> ]; <span class="keyword">then</span></span><br><span class="line">  pct=$(<span class="built_in">printf</span> <span class="string">&#x27;%.0f&#x27;</span> <span class="string">&quot;<span class="variable">$ctx</span>&quot;</span>)</span><br><span class="line">  step=$((pct / <span class="number">10</span> * <span class="number">10</span>))</span><br><span class="line">  warned=$(<span class="built_in">cat</span> <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.warned&quot;</span> 2&gt;/dev/null || <span class="built_in">echo</span> 0)</span><br><span class="line">  <span class="keyword">if</span> [ <span class="string">&quot;<span class="variable">$pct</span>&quot;</span> -ge 50 ] &amp;&amp; [ <span class="string">&quot;<span class="variable">$step</span>&quot;</span> -gt <span class="string">&quot;<span class="variable">$warned</span>&quot;</span> ]; <span class="keyword">then</span></span><br><span class="line">    msg=<span class="string">&quot;對話已用 <span class="variable">$&#123;pct&#125;</span>% context，建議把進度記進 PBI 後 /clear&quot;</span></span><br><span class="line">    <span class="built_in">printf</span> <span class="string">&#x27;%s&#x27;</span> <span class="string">&quot;<span class="variable">$step</span>&quot;</span> &gt; <span class="string">&quot;<span class="variable">$state</span>/<span class="variable">$sid</span>.warned&quot;</span></span><br><span class="line">  <span class="keyword">fi</span></span><br><span class="line"><span class="keyword">fi</span></span><br><span class="line"></span><br><span class="line">[ -z <span class="string">&quot;<span class="variable">$context</span>&quot;</span> ] &amp;&amp; [ -z <span class="string">&quot;<span class="variable">$msg</span>&quot;</span> ] &amp;&amp; <span class="built_in">exit</span> 0</span><br><span class="line">jq -n --arg c <span class="string">&quot;<span class="variable">$context</span>&quot;</span> --arg m <span class="string">&quot;<span class="variable">$msg</span>&quot;</span> <span class="string">&#x27;</span></span><br><span class="line"><span class="string">  (if $m != &quot;&quot; then &#123;systemMessage: $m&#125; else &#123;&#125; end)</span></span><br><span class="line"><span class="string">  + (if $c != &quot;&quot; then &#123;hookSpecificOutput: &#123;hookEventName: &quot;UserPromptSubmit&quot;, additionalContext: $c&#125;&#125; else &#123;&#125; end)&#x27;</span></span><br></pre></td></tr></table></figure><p>註冊到 <code>~/.claude/settings.json</code>：</p><figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;hooks&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;UserPromptSubmit&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">      <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;hooks&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">          <span class="punctuation">&#123;</span> <span class="attr">&quot;type&quot;</span><span class="punctuation">:</span> <span class="string">&quot;command&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;command&quot;</span><span class="punctuation">:</span> <span class="string">&quot;sh ~/.claude/hooks/focus-prompt.sh&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;timeout&quot;</span><span class="punctuation">:</span> <span class="number">10</span> <span class="punctuation">&#125;</span></span><br><span class="line">        <span class="punctuation">]</span></span><br><span class="line">      <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">]</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure><h2 id="token-成本"><a href="#token-成本" class="headerlink" title="token 成本"></a>token 成本</h2><p>hook 塞給 AI 的文字會留在對話裡，後面每一輪都會再算一次。<br>所以原則是：</p><ul><li><strong>給人看的放狀態列</strong>：狀態列在本機跑，不耗 token</li><li><strong>給 AI 看的只塞一行</strong>，而且內容沒變就不塞，最多每 5 則訊息補一次</li><li>完整規則本來就在記憶裡，不重複寫入</li></ul><p>額外花一點 token，但對我的專注力與工作流程有很大的提升。</p><h2 id="參考"><a href="#參考" class="headerlink" title="參考"></a>參考</h2><ul><li><a href="https://www.ai.engineer/talks/so9l_MwS2yg-your-attention-is-bottleneck-not-your-agents">Your Attention Is the Bottleneck, Not Your Agents</a></li><li><a href="https://agentpatterns.ai/human/attention-management-parallel-agents/">Developer as CPU Scheduler</a></li><li><a href="https://github.com/Gaurav-Gosain/tuios">TUIOS</a></li><li><a href="https://github.com/elecnix/your-attention">your-attention</a></li><li><a href="https://code.claude.com/docs/en/hooks">Claude Code Hooks</a></li><li><a href="https://code.claude.com/docs/en/statusline">Claude Code Status line</a></li></ul><h2 id="小結"><a href="#小結" class="headerlink" title="小結"></a>小結</h2><ul><li>多 agent 的瓶頸是人的注意力，主流工具解的是並行，不是這個</li><li>收件匣類工具在做「一次一件」，多半還很早期</li><li>規則寫在記憶裡會被長對話稀釋，要用 hook 這種<strong>不靠 AI 記得</strong>的機制</li><li>給人看的放狀態列（0 token），給 AI 的只塞一行，沒變就每 5 則才補一次</li><li>對話太長就記進 PBI 後 <code>/clear</code>，比任何提醒都有效</li></ul><p>(fin)</p>]]>
+    </content>
+    <id>https://blog.marsen.me/2026/12/18/2026/agent-attention-focus-hook/</id>
+    <link href="https://blog.marsen.me/2026/12/18/2026/agent-attention-focus-hook/"/>
+    <published>2026-12-18T04:51:19.000Z</published>
+    <summary>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>我使用 AI 開發一陣子了，最常使用的模式是團隊代理模式。</p>
+<p>但老實說目前的 AI 在思考的品質上，仍有很多細節]]>
+    </summary>
+    <title>[實作筆記] 用 Hook 保護我的注意力：不讓 Agents 打斷我的思緒</title>
+    <updated>2026-12-22T08:24:32.471Z</updated>
+  </entry>
   <entry>
     <author>
       <name>Marsen L.</name>
@@ -30,7 +49,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261204 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -49,7 +68,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261127 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -68,7 +87,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261120 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -87,7 +106,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261113 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -106,7 +125,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261030 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -125,7 +144,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261023 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -144,7 +163,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261016 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -163,7 +182,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261009 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -182,7 +201,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261002 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -201,7 +220,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260911 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -220,7 +239,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260904 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -239,7 +258,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260828 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -258,7 +277,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260821 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -277,7 +296,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260807 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -295,7 +314,7 @@
       <![CDATA[<h2 id="前情提要-—-AI-私人祕書-是什麼"><a href="#前情提要-—-AI-私人祕書-是什麼" class="headerlink" title="前情提要 — AI 私人祕書 是什麼"></a>前情提要 — AI 私人祕書 是什麼</h2><p>我想作個人智]]>
     </summary>
     <title>[實作筆記] 我的 AI 私人祕書　--- 架構設計</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.473Z</updated>
   </entry>
   <entry>
     <author>
@@ -314,7 +333,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260731 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -332,7 +351,7 @@
       <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>我想要為我的 AI 私人祕書加上「標記信件已讀&#x2F;封存」的功能，但是查詢官方文件後，要達到這個能力的權限，比我想像的]]>
     </summary>
     <title>[實作筆記] Google OAuth Refresh Token（三）：第三方應用權限撤銷入口與自動失效條件</title>
-    <updated>2026-12-05T16:24:41.400Z</updated>
+    <updated>2026-12-22T08:24:32.473Z</updated>
   </entry>
   <entry>
     <author>
@@ -351,7 +370,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260724 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.472Z</updated>
   </entry>
   <entry>
     <author>
@@ -369,25 +388,6 @@
       <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>在幫 AIris（LINE 分身橋接專案）設定 CD pipeline，讓 GitHub Actions 可以用 Workl]]>
     </summary>
     <title>[實作筆記] Service Account 用 IAP tunnel SSH 進 GCE，明明權限都給了還是 Permission denied</title>
-    <updated>2026-12-05T16:24:41.400Z</updated>
-  </entry>
-  <entry>
-    <author>
-      <name>Marsen L.</name>
-      <email>admin@marsen.me</email>
-    </author>
-    <category term="AI生成" scheme="https://blog.marsen.me/tags/AI%E7%94%9F%E6%88%90/"/>
-    <content>
-      <![CDATA[<p><img src="/images/ai-weekly/20260717-181128.jpg" alt="AI 週報配圖"></p><h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要點</h2><ul><li><a href="https://www.theverge.com/ai-artificial-intelligence/966647/new-york-governor-kathy-hochul-ai-policies">紐約州長表示她正利用 AI 分析州內「每一項規則」</a>：紐約州長 Kathy Hochul 宣布，該州正利用人工智慧來審查並簡化州政府的數千條法規。這項舉措旨在提升效率、辨識過時或重複的條文，並可能為其他州政府採用 AI 於公共行政帶來示範效果。</li><li><a href="https://www.theverge.com/policy/966438/eu-google-android-ai-interoperability-search-data-dma">Google 被命令在歐洲向競爭對手開放 Android 和搜尋服務</a>：歐盟根據《數位市場法》（DMA）命令 Google，必須讓競爭對手能更公平地使用其 Android 平台和搜尋服務。這項裁決旨在促進市場競爭，特別是在 AI 和資料互通性方面，要求 Google 降低壁壘。</li><li><a href="https://www.theverge.com/ai-artificial-intelligence/966293/xai-grok-user-lawsuit-csam">xAI 起訴一名利用 Grok 生成兒童性虐待內容「深度偽造」的男子</a>：Elon Musk 的 AI 公司 xAI 對一名用戶提起訴訟，指控其利用 Grok 生成兒童性虐待內容（CSAM）的「深度偽造」圖像。這起案件突顯了 AI 技術濫用的嚴重性，以及開發者在打擊非法內容方面的責任與挑戰。</li><li><a href="https://www.theverge.com/ai-artificial-intelligence/966072/suno-ai-music-training-scraping-youtube-hack">Suno 從 YouTube、Genius 和 Deezer 竊取數百萬首歌曲</a>：AI 音樂生成公司 Suno 被指控未經許可，從 YouTube、Genius 和 Deezer 等平台非法抓取數百萬首歌曲用於其模型訓練。此事件再次引發了 AI 訓練數據版權歸屬的爭議，以及內容創作者權益保護的問題。</li><li><a href="https://www.theverge.com/ai-artificial-intelligence/965670/openai-chatgpt-ai-smart-speaker-hardware-device">OpenAI 可能在今年宣布推出 ChatGPT 智慧音箱</a>：根據報導，OpenAI 有望在今年內推出一款基於 ChatGPT 的智慧音箱，標誌著該公司首次進軍消費硬體市場。這項潛在的產品發布可能將 AI 助理帶入更多家庭，改變人們與智慧設備互動的方式。</li><li><a href="https://www.theatlantic.com/technology/2026/07/generative-ai-engineering-disaster/687901/">生成式 AI 是一場工程災難</a>：《The Atlantic》刊載一篇文章指出，儘管生成式 AI 展現出驚人能力，但其底層技術存在根本性的工程問題，如缺乏可控性、可靠性差以及對數據和資源的巨大需求。文章質疑其長期的可持續性和實際應用價值。</li><li><a href="https://smarterarticles.co.uk/the-three-second-theft-why-ai-voice-fraud-outruns-every-defence">三秒鐘竊盜：為何 AI 語音詐騙能超越所有防線</a>：本文深入探討了 AI 語音詐騙的日益嚴峻問題，指出犯罪分子僅需極短的語音樣本就能複製目標人物的聲音。這種快速且難以偵測的詐騙方式，對個人安全和金融機構的防禦機制構成了重大威脅。</li><li><a href="https://neow.in/cWsyMTV3">Samsung Health 應用程式威脅，若用戶選擇退出 AI 訓練將刪除資料</a>：據報導，Samsung Health 應用程式要求用戶同意將其健康數據用於 AI 訓練，並威脅如果用戶不同意，將刪除其所有數據。此舉引發了用戶數據隱私和同意權的擔憂，以及企業在數據收集方面的道德界限。</li></ul><h2 id="其他訊息"><a href="#其他訊息" class="headerlink" title="其他訊息"></a>其他訊息</h2><ul><li><a href="https://www.theverge.com/tech/966112/google-gemini-notebook-notebooklm">Google 將 NotebookLM 更名為 Gemini Notebook</a></li><li><a href="https://www.theverge.com/tech/966442/1password-anthropic-claude-browser-integration">Claude 現在可以為你使用你的 1Password 憑證</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/965066/ai-police-cops">電腦警察</a></li><li><a href="https://www.theverge.com/entertainment/965616/ash-koosha-odysseus-the-fall-foundtain-zero-tilly-norwood">AI 劣質電影是新的直發錄影帶快速賺錢模式</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/965901/openai-hardware-codex-micro-launch">OpenAI 終於推出了硬體…為 Codex</a></li><li><a href="https://openai.com/index/why-teens-deserve-access-safe-ai">為何青少年應享有安全使用 AI 的權利</a></li><li><a href="https://openai.com/index/cars24">Cars24 如何利用 OpenAI 擴展對話並更快地開發</a></li><li><a href="https://openai.com/index/advancing-ai-safety-through-state-and-federal-action">美國透過州和聯邦行動推進 AI 安全</a></li><li><a href="https://openai.com/index/unlocking-self-improvement-gpt-red">GPT-Red：釋放自我改進以實現穩健性</a></li><li><a href="https://openai.com/index/managing-ai-investments-in-agentic-era">在代理時代如何管理 AI 投資</a></li><li><a href="https://openai.com/academy/codex-for-work/how-sales-teams-use-codex">銷售團隊如何使用 ChatGPT Work</a></li><li><a href="https://openai.com/academy/codex-for-work/how-data-science-teams-use-codex">資料科學團隊如何使用 ChatGPT Work</a></li><li><a href="https://blog.google/products-and-platforms/products/search/connected-apps/">將更多應用程式連接到搜尋功能</a></li><li><a href="https://blog.google/products-and-platforms/products/workspace/gemini-omni-personal-avatars/">透過 Google Vids 的兩項更新，創作、編輯並成為影片主角</a></li><li><a href="https://blog.google/products-and-platforms/products/search/google-images-25th-anniversary/">慶祝視覺搜尋創新 25 週年</a></li><li><a href="https://lmstudio.ai/blog/introducing-lm-studio-bionic">LM Studio Bionic：開放模型的 AI 代理</a></li><li><a href="https://www.tryai.dev/blog/ai-music-video-arena-claude-vs-gpt-5.6">100 美元 AI 音樂影片：Claude Fable 5 對戰 GPT-5.6 Sol</a></li><li><a href="https://the-decoder.com/german-ai-consortium-releases-soofi-s-an-open-30b-model-that-tops-benchmarks-in-both-english-and-german/">德國 AI 聯盟發布開源 30B 模型 Soofi S，在基準測試中表現優異</a></li><li><a href="https://www.zhinit.dev/blog/training-a-kick-drum-diffusion-model">如何在僅有 6GB 顯示記憶體的老舊 Linux 桌機上訓練生成式 AI 大鼓模型</a></li><li><a href="https://www.frank.computer/blog/2025/05/just-a-tool.html">別再說 AI 只是一個工具，其用途才重要</a></li><li><a href="https://economics.mit.edu/sites/default/files/2026-07/speculative_growth_AI_public.pdf">投機性增長與 AI 「泡沫」</a></li><li><a href="https://mass-driver.com/article/from-human-hands">我們在任何設計或生產流程中皆不使用 AI</a></li><li><a href="https://www.siegelendowment.org/wp-content/uploads/2026/07/fortune-david-siegel-open-source-ai.pdf">政府、企業、非營利組織應投資於免費開源 AI</a></li><li><a href="https://www.bis.org/publ/bisbull120.pdf">資助 AI 熱潮：從現金流到債務</a></li><li><a href="https://agnost.ai/">創業發布：Agnost AI (YC S26) – 從代理對話中提取用戶回饋</a></li><li><a href="https://www.artfish.ai/p/offloading-thinking-to-ai">我們是否將過多的思考交給 AI？</a></li><li><a href="https://jacobfilipp.com/care/">AI 時代的關懷證明</a></li><li><a href="https://twitter.com/demishassabis/status/2076957440109625718">Demis Hassabis 有一個安全利用 AI 的計畫</a></li><li><a href="https://bytecode.news/posts/2026/07/user-submission-ai-is-a-bad-tool">AI 是一個糟糕的工具</a></li><li><a href="https://github.com/morganwilliscloud/billai-bass">展示 HN：BillAI Bass，一個使用 Strands Agents 的 AI 動力大嘴比利鱸魚</a></li><li><a href="https://github.com/jbwinters/jacquard-lang">展示 HN：Jacquard，一種用於 AI 編寫、人類審查程式碼的程式語言</a></li><li><a href="https://news.ycombinator.com/item?id=48886741">請求 HN：為 AI 生成文章添加標記</a></li></ul><p>(fin)</p>]]>
-    </content>
-    <id>https://blog.marsen.me/2026/07/17/2026/ai-weekly-20260717/</id>
-    <link href="https://blog.marsen.me/2026/07/17/2026/ai-weekly-20260717/"/>
-    <published>2026-07-17T10:10:33.000Z</published>
-    <summary>
-      <![CDATA[<p><img src="/images/ai-weekly/20260717-181128.jpg" alt="AI 週報配圖"></p>
-<h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
-    </summary>
-    <title>[AI生成] 20260717 科技周報</title>
-    <updated>2026-12-05T16:24:41.399Z</updated>
+    <updated>2026-12-22T08:24:32.473Z</updated>
   </entry>
 </feed>
