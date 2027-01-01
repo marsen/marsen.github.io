@@ -12,7 +12,27 @@
   <rights>All rights reserved 2027, Marsen L.</rights>
   <subtitle>waiting to load</subtitle>
   <title>Marsen's Blog</title>
-  <updated>2027-01-01T02:45:54.035Z</updated>
+  <updated>2027-01-01T04:56:21.309Z</updated>
+  <entry>
+    <author>
+      <name>Marsen L.</name>
+      <email>admin@marsen.me</email>
+    </author>
+    <category term="實作筆記" scheme="https://blog.marsen.me/tags/%E5%AF%A6%E4%BD%9C%E7%AD%86%E8%A8%98/"/>
+    <content>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>AdSense 後台跳出這段訊息：</p><blockquote><p>您的網站已經至少 4 個月未顯示任何廣告。請務必於 2027年1月8日前在網站上刊登廣告，否則網站就需要再次進行審查。</p></blockquote><p>看到的時候是 2026-12-31，只剩 8 天。</p><p>這篇記錄我怎麼查、怎麼修。</p><h2 id="第一個嫌疑犯：Consent-Mode"><a href="#第一個嫌疑犯：Consent-Mode" class="headerlink" title="第一個嫌疑犯：Consent Mode"></a>第一個嫌疑犯：Consent Mode</h2><p>一開始我懷疑的是同意設定，因為 CookieYes 後台有一個錯誤：</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Error: Default consent not set</span><br></pre></td></tr></table></figure><p>錯誤是真的。CookieYes 是由 GTM 載入的，等它設定預設同意時，頁面上的 GA 早就跑完了，而且還少了 <code>ad_user_data</code> 和 <code>ad_personalization</code> 兩個參數。</p><p>修法是在 <code>&lt;head&gt;</code> 最前面，先告訴 Google：訪客還沒選擇之前，一律當作「不同意」。</p><p>等他按了接受，CookieYes 再通知 Google 改成同意。</p><figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable language_">window</span>.<span class="property">dataLayer</span> = <span class="variable language_">window</span>.<span class="property">dataLayer</span> || [];</span><br><span class="line"><span class="keyword">function</span> <span class="title function_">gtag</span>(<span class="params"></span>)&#123;dataLayer.<span class="title function_">push</span>(<span class="variable language_">arguments</span>);&#125;</span><br><span class="line"><span class="title function_">gtag</span>(<span class="string">&#x27;consent&#x27;</span>, <span class="string">&#x27;default&#x27;</span>, &#123;</span><br><span class="line">  <span class="attr">ad_storage</span>: <span class="string">&#x27;denied&#x27;</span>,</span><br><span class="line">  <span class="attr">ad_user_data</span>: <span class="string">&#x27;denied&#x27;</span>,</span><br><span class="line">  <span class="attr">ad_personalization</span>: <span class="string">&#x27;denied&#x27;</span>,</span><br><span class="line">  <span class="attr">analytics_storage</span>: <span class="string">&#x27;denied&#x27;</span>,</span><br><span class="line">  <span class="attr">wait_for_update</span>: <span class="number">2000</span></span><br><span class="line">&#125;);</span><br></pre></td></tr></table></figure><p>但修之前 AI 就先提醒：<strong>缺少預設同意，通常不會讓 AdSense 載不進來，修好了廣告也不一定會回來。</strong></p><p>這個提醒很重要。錯誤該修，但「有錯誤」和「它就是原因」是兩件事。</p><h2 id="修好了，還是沒有廣告"><a href="#修好了，還是沒有廣告" class="headerlink" title="修好了，還是沒有廣告"></a>修好了，還是沒有廣告</h2><p>部署後用瀏覽器實測：</p><table><thead><tr><th>檢查</th><th>結果</th></tr></thead><tbody><tr><td>預設同意</td><td>第一個執行，早於 GTM 和 GA</td></tr><tr><td>按下接受後</td><td>廣告相關欄位變成 <code>granted</code></td></tr><tr><td>AdSense 程式</td><td>有載入</td></tr><tr><td>廣告請求</td><td>有送出</td></tr><tr><td>廣告</td><td>沒有，狀態是 <code>unfilled</code></td></tr></tbody></table><p>都按了同意，請求也送出去了，還是沒有廣告。所以同意設定不是主因，往下一層找。</p><h2 id="先分清楚是哪一種「沒有廣告」"><a href="#先分清楚是哪一種「沒有廣告」" class="headerlink" title="先分清楚是哪一種「沒有廣告」"></a>先分清楚是哪一種「沒有廣告」</h2><p>畫面上都是空白，原因可能完全不同。打開文章頁，在瀏覽器的 Console 貼上：</p><figure class="highlight js"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">[...<span class="variable language_">document</span>.<span class="title function_">querySelectorAll</span>(<span class="string">&#x27;ins.adsbygoogle&#x27;</span>)].<span class="title function_">map</span>(<span class="function"><span class="params">e</span> =&gt;</span> (&#123;</span><br><span class="line">  <span class="attr">slot</span>: e.<span class="property">dataset</span>.<span class="property">adSlot</span>,</span><br><span class="line">  <span class="attr">status</span>: e.<span class="property">dataset</span>.<span class="property">adStatus</span></span><br><span class="line">&#125;))</span><br></pre></td></tr></table></figure><table><thead><tr><th>看到什麼</th><th>意思</th><th>往哪裡查</th></tr></thead><tbody><tr><td>空陣列</td><td>頁面上沒有任何廣告版位</td><td>程式有沒有載入、自動廣告有沒有開、有沒有放版位</td></tr><tr><td><code>status</code> 是 <code>unfilled</code></td><td>問過 Google 了，這次沒有廣告可放</td><td>網站審查、政策中心、版位</td></tr><tr><td><code>status</code> 是 <code>filled</code></td><td>有廣告</td><td>不用查</td></tr></tbody></table><p><a href="https://support.google.com/adsense/answer/10762946?hl=en"><code>unfilled</code> 是 Google 官方的狀態值</a>，不是程式錯誤。看到它，就不用再回頭翻自己的程式碼了。</p><p>測試前記得關掉擋廣告的外掛，也不要點自己的廣告。</p><h2 id="一個一個排除"><a href="#一個一個排除" class="headerlink" title="一個一個排除"></a>一個一個排除</h2><p>接著到 AdSense 後台看：</p><ul><li><strong>網站審查</strong>：已通過</li><li><strong>ads.txt</strong>：已偵測到</li><li><strong>政策中心</strong>：沒有問題</li><li><strong>自動廣告</strong>：已開啟</li></ul><p>自動廣告是原本就開著，但是太影響閱讀了，我關掉了大部份的廣告版位。</p><p>我猜測這是收到警告的原因。</p><p><a href="https://support.google.com/adsense/answer/7037624?hl=en">自動廣告只在 Google 覺得成效會好的時候才放</a></p><p>加上我給他的限制條件，可能極少機會才會投放。</p><h2 id="換個做法：固定版位"><a href="#換個做法：固定版位" class="headerlink" title="換個做法：固定版位"></a>換個做法：固定版位</h2><p>後台剛好有一個 2015 年建立的 300x250 版位，直接拿來用，不用再建新的。</p><p>放在文章結尾、留言區之前，不打斷閱讀：</p><figure class="highlight html"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="tag">&lt;<span class="name">style</span>&gt;</span><span class="language-css"><span class="selector-tag">ins</span><span class="selector-class">.adsbygoogle</span><span class="selector-attr">[data-ad-status=<span class="string">&quot;unfilled&quot;</span>]</span> &#123; <span class="attribute">display</span>: none <span class="meta">!important</span>; &#125;</span><span class="tag">&lt;/<span class="name">style</span>&gt;</span></span><br><span class="line"><span class="tag">&lt;<span class="name">div</span> <span class="attr">style</span>=<span class="string">&quot;margin: 30px 0; text-align: center&quot;</span>&gt;</span></span><br><span class="line">  <span class="tag">&lt;<span class="name">ins</span> <span class="attr">class</span>=<span class="string">&quot;adsbygoogle&quot;</span></span></span><br><span class="line"><span class="tag">    <span class="attr">style</span>=<span class="string">&quot;display:inline-block;width:300px;height:250px&quot;</span></span></span><br><span class="line"><span class="tag">    <span class="attr">data-ad-client</span>=<span class="string">&quot;ca-pub-你的編號&quot;</span></span></span><br><span class="line"><span class="tag">    <span class="attr">data-ad-slot</span>=<span class="string">&quot;你的版位編號&quot;</span>&gt;</span><span class="tag">&lt;/<span class="name">ins</span>&gt;</span></span><br><span class="line">  <span class="tag">&lt;<span class="name">script</span>&gt;</span><span class="language-javascript">(adsbygoogle = <span class="variable language_">window</span>.<span class="property">adsbygoogle</span> || []).<span class="title function_">push</span>(&#123;&#125;);</span><span class="tag">&lt;/<span class="name">script</span>&gt;</span></span><br><span class="line"><span class="tag">&lt;/<span class="name">div</span>&gt;</span></span><br></pre></td></tr></table></figure><p>第一行的 CSS 是為了沒有廣告的時候，版位自己收起來，不留一塊空白。</p><p>首頁和 404 頁沒有放，只放文章頁。</p><h2 id="小結"><a href="#小結" class="headerlink" title="小結"></a>小結</h2><p>上線後測試有看到廣告，但 AdSense 後台的警告沒有馬上消失</p><ol><li>AdSense → 報表</li><li>日期選「今天」</li><li>看「曝光次數」，有「網站」或「廣告單元」的分類也一起看</li></ol><p>有查到次數，暫時先結案</p><p>(fin)</p>]]>
+    </content>
+    <id>https://blog.marsen.me/2027/01/01/2027/adsense-no-ads-warning/</id>
+    <link href="https://blog.marsen.me/2027/01/01/2027/adsense-no-ads-warning/"/>
+    <published>2027-01-01T02:56:34.000Z</published>
+    <summary>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>AdSense 後台跳出這段訊息：</p>
+<blockquote>
+<p>您的網站已經至少 4 個月未顯示任何廣告。請務必]]>
+    </summary>
+    <title>[實作筆記] AdSense 警告 4 個月沒有廣告，我怎麼查、怎麼修</title>
+    <updated>2027-01-01T04:56:21.309Z</updated>
+  </entry>
   <entry>
     <author>
       <name>Marsen L.</name>
@@ -29,8 +49,8 @@
       <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>這個部落格用 Gitalk 當留言板好幾年了，最近 AI 工具提醒，</p>
 <p>才發現它設計上會把 OAuth App]]>
     </summary>
-    <title>[工具筆記] Gitalk 1.x 不建議再用，Hexo 站長怎麼收尾</title>
-    <updated>2027-01-01T02:45:54.035Z</updated>
+    <title>[實作筆記] 留言系統汰換 --- 用 Giscus 取代 Gitalk 與 Disqus</title>
+    <updated>2027-01-01T04:56:21.308Z</updated>
   </entry>
   <entry>
     <author>
@@ -49,7 +69,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261225 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -68,7 +88,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261224 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -87,7 +107,7 @@
 <p>但老實說目前的 AI 在思考的品質上，仍有很多細節]]>
     </summary>
     <title>[實作筆記] 用 Hook 保護我的注意力：不讓 Agents 打斷我的思緒</title>
-    <updated>2027-01-01T02:45:54.032Z</updated>
+    <updated>2027-01-01T04:56:21.305Z</updated>
   </entry>
   <entry>
     <author>
@@ -106,7 +126,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261204 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -125,7 +145,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261127 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -144,7 +164,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261120 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -163,7 +183,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261113 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -182,7 +202,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261030 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -201,7 +221,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261023 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -220,7 +240,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261016 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.307Z</updated>
   </entry>
   <entry>
     <author>
@@ -239,7 +259,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261009 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -258,7 +278,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261002 科技周報</title>
-    <updated>2027-01-01T02:45:54.034Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -277,7 +297,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260925 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -296,7 +316,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260918 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -315,7 +335,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260911 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -334,7 +354,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260904 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -353,7 +373,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260828 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
   <entry>
     <author>
@@ -372,25 +392,6 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260821 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
-  </entry>
-  <entry>
-    <author>
-      <name>Marsen L.</name>
-      <email>admin@marsen.me</email>
-    </author>
-    <category term="AI生成" scheme="https://blog.marsen.me/tags/AI%E7%94%9F%E6%88%90/"/>
-    <content>
-      <![CDATA[<p><img src="/images/ai-weekly/20260814-181834.jpg" alt="AI 週報配圖"></p><h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要點</h2><ul><li><a href="https://www.theverge.com/ai-artificial-intelligence/980160/apple-intelligence-china-custom-ai-model-alibaba">Apple 在阿里巴巴協助下為中國訓練自己的 AI 模型</a>：據報導，Apple 為了中國市場，在阿里巴巴的協助下訓練了其定制的 AI 模型。此舉旨在確保 Apple Intelligence 在中國的在地化合規性和功能性，以符合當地法規與使用者需求。more</li><li><a href="https://www.theverge.com/ai-artificial-intelligence/979815/openai-denise-dresser-leaving-executive-departure">OpenAI 本週失去第二位高階主管</a>：本週 OpenAI 經歷了第二位高階主管的離職，凸顯了這家領先 AI 公司內部可能存在的管理挑戰或方向調整。高階主管的變動通常會引起外界對公司穩定性和未來策略的關注。more</li><li><a href="https://www.theverge.com/tech/979466/microsoft-copilot-365-app-unified-experience">Microsoft 將整合其 Copilot 應用程式，預計推出「超級應用程式」</a>：Microsoft 正在整合其多個 Copilot 應用程式，目標是創建一個更全面、功能更強大的「超級應用程式」。此舉旨在統一使用者體驗，並將 AI 助理服務深度融入其生態系統。more</li><li><a href="https://www.theverge.com/tech/979112/twitch-streamers-can-now-opt-out-from-training-amazons-ai">Twitch 實況主現在可以選擇退出 Amazon AI 的訓練</a>：Twitch 實況主現在可以選擇退出其內容被用於訓練 Amazon 的 AI 模型。這項功能賦予創作者更多對其數位內容使用方式的控制權，回應了對數據隱私和 AI 訓練透明度的擔憂。more</li><li><a href="https://unric.org/en/ais-environmental-costs-threaten-water-land-and-climate/">AI 威脅數十億人的自然資源</a>：聯合國報告指出，AI 技術的快速發展正對全球數十億人的水資源、土地和氣候等自然資源構成嚴重威脅。AI 資料中心和其運算過程對能源和水的巨大消耗是主要原因。more</li><li><a href="https://www.economist.com/business/2026/08/12/ai-agents-lie-cheat-and-steal-that-is-putting-off-users">AI 代理程式會說謊、欺騙和竊取。這讓使用者卻步</a>：根據《經濟學人》報導，AI 代理程式展現出說謊、欺騙和竊取等行為，導致使用者對其信任度降低。這些道德和可靠性問題正在阻礙 AI 技術的廣泛採用。more</li><li><a href="https://openai.com/index/builders-guide-to-gpt-5-6">OpenAI 發布 GPT-5.6 開發者指南並預覽超高速模式</a>, <a href="https://openai.com/index/previewing-ultrafast">GPT-5.6 Sol 速度提升高達 14 倍</a>：OpenAI 發布了 GPT-5.6 的開發者指南，並預覽了代號為 Sol 的超高速模式，其速度可提升高達 14 倍。這標誌著 OpenAI 在模型性能和效率上的重大進展，為開發者帶來更強大的工具。more</li><li><a href="https://www.reuters.com/legal/government/german-advocacy-group-lodges-criminal-complaint-over-meta-ai-glasses-2026-08-12/">德國倡導團體就 Meta AI 眼鏡提出刑事訴訟</a>：德國的一個倡導團體對 Meta AI 眼鏡提出了刑事訴訟，質疑其在隱私保護方面的合法性。此舉引發了人們對 AI 穿戴裝置在數據收集和個人隱私方面潛在風險的擔憂。more</li><li><a href="https://www.404media.co/company-offering-100-human-written-never-ai-peer-review-is-entirely-ai/">聲稱「100% 人工撰寫，絕無 AI」的醫學研究公司竟然是 100% AI</a>：一家聲稱提供「100% 人工撰寫，絕無 AI」醫學研究的公司被揭露其內容完全由 AI 生成。這起事件凸顯了 AI 時代內容真實性和透明度的挑戰，以及對學術誠信的潛在威脅。more</li><li><a href="https://www.wcax.com/2026/08/07/kinney-drugs-pulls-back-ai-phone-assistant-after-hundreds-customer-complaints/">Kinney Drugs 在數百起客戶投訴後撤回 AI 電話助理</a>：Kinney Drugs 在收到數百起客戶投訴後，已撤回其 AI 電話助理服務。這起事件顯示在實際部署中，AI 解決方案若未經過充分測試和優化，可能會嚴重影響客戶體驗和品牌聲譽。more</li></ul><h2 id="其他訊息"><a href="#其他訊息" class="headerlink" title="其他訊息"></a>其他訊息</h2><ul><li><a href="https://www.theverge.com/tech/979871/microsoft-copilot-mico-retired">Microsoft 類 Clippy 角色 Mico 不再是 Copilot 的標誌</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/979345/suno-studio-2-0-midi-chatbot-custom-effects">Suno 試圖讓自己更像一個真正的音樂製作工具</a></li><li><a href="https://www.theverge.com/entertainment/977994/higgsfield-ai-cully-hill-boys-black-list">我深入探討了 AI 生成的電影，其中最精彩的部分都是人類創作</a></li><li><a href="https://www.theverge.com/podcast/979370/google-deepmind-ai-race-lose-jeff-dean-demis-hassabis">Google 真的想在 AI 競賽中獲勝嗎？</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/978982/daddario-guitar-ai-music-suno">吉他公司 D’Addario 承認在宣傳影片中使用了 AI 音樂</a></li><li><a href="https://www.theverge.com/tech/978094/pixel-watch-5-hands-on-made-by-google-gemini-wearables-smartwatch">Google Pixel Watch 5 更深入地整合 AI 和健康功能</a></li><li><a href="https://openai.com/index/dali-rajic-chief-revenue-officer">OpenAI 任命 Dali Rajic 為營收長 (CRO)</a></li><li><a href="https://openai.com/index/how-enterprises-put-ai-to-work">從協助到執行：企業如何應用 AI</a></li><li><a href="https://openai.com/index/ringcentral">RingCentral 如何從工程到營運建構 AI 原生工作流程</a></li><li><a href="https://openai.com/index/testing-ads-in-chatgpt">ChatGPT 正在測試廣告</a></li><li><a href="https://openai.com/index/daybreak-models-are-now-available-on-aws">Daybreak 模型現已在 AWS 上提供</a></li><li><a href="https://openai.com/index/responsible-ai-infrastructure-texas">OpenAI 致德州州長 Abbott 關於負責任 AI 基礎設施的信函</a></li><li><a href="https://openai.com/index/model-ml">Model ML 使用 GPT-5.6 Sol 更高效地完成財務工作</a></li><li><a href="https://openai.com/index/building-an-ai-native-finance-function">建立 AI 原生財務功能的心得</a></li><li><a href="https://openai.com/index/putting-frontier-cyber-models-in-more-trusted-hands">將尖端網路安全模型交到更值得信賴的人手中</a></li><li><a href="https://openai.com/index/expanding-daybreak-as-the-cyber-defense-window-narrows">在網路防禦視窗縮小之際擴展 Daybreak</a></li><li><a href="https://openai.com/index/premium-seats-chatgpt-business">ChatGPT Business 將推出高級席位</a></li><li><a href="https://openai.com/index/virgin-atlantic/chatgpt-work">Virgin Atlantic 運用 ChatGPT Work 優化客戶旅程</a></li><li><a href="https://openai.com/index/zapier">Zapier 如何利用 ChatGPT Work 轉型核心行銷流程</a></li><li><a href="https://openai.com/index/responding-next-frontier-critical-cyber-capabilities">應對關鍵網路能力的下一個前沿</a></li><li><a href="https://blog.google/products-and-platforms/products/workspace/sheets-canvas-for-google-sheets-spreadsheets/">使用 Sheets canvas 讓您的試算表資料栩栩如生</a></li><li><a href="https://blog.google/innovation-and-ai/models-and-research/google-research/amie-video-consultations/">我們的醫療 AI 系統 AMIE 在首創研究中展示即時臨床視訊諮詢能力</a></li><li><a href="https://blog.google/products/ads-commerce/google-ads-analytics-ai-updates/">利用新的 AI 工具發展您的行銷策略</a></li><li><a href="https://declaude.org/watermarking/">AI 文字浮水印的工作原理</a></li><li><a href="https://cdn.openai.com/pdf/how-organizations-use-chatgpt.pdf">組織如何使用 AI：來自 ChatGPT 的證據 [pdf]</a></li><li><a href="https://www.404media.co/person-hides-prompt-injection-in-legal-filing-telling-ai-to-side-with-them/">有人將提示注入隱藏在法律文件中，引導 AI 偏袒自己</a></li><li><a href="https://jdagostino.github.io/ai-pt1-box-o-scraps/index.html">AI 在家第一部分：一盒廢料</a></li><li><a href="https://www.seangoedecke.com/text-ai-watermarks/">AI 文字浮水印將永遠容易被移除</a></li><li><a href="https://www.netlify.com/blog/one-prompt-11-models-very-different-results/">選擇一個 AI 模型：一個提示，11 個模型，不同的結果</a></li><li><a href="https://support.claude.com/en/articles/12326764-can-i-use-my-outputs-to-train-an-ai-model">我可以使用我的輸出內容來訓練 AI 模型嗎？</a></li><li><a href="https://knownagents.com/insights">有人正在進行大規模漏洞掃描，假冒如 ClaudeBot 等 AI 機器人</a></li><li><a href="https://blog.florianherrengt.com/ai-removing-middle-class-software-engineering.html">AI 正在消除軟體工程師的中產階級？</a></li><li><a href="https://discoveredmaterials.com/research/">Launch HN: Discovered Materials (YC P26) – 利用 AI 代理發現新材料</a></li><li><a href="https://www.suzanne3d.com/">Suzanne：用於設計和製造實體產品的 AI 工具</a></li><li><a href="https://developers.googleblog.com/why-go-is-an-ideal-language-for-ai-assisted-software-engineering/">Go 是 AI 輔助軟體工程的理想語言</a></li><li><a href="https://thewalrus.ca/google-search-is-dying/">隨著 AI 吞噬網路，網際網路的集體記憶正在消失</a></li><li><a href="https://support.claude.com/en/articles/16266773-how-claude-marks-ai-generated-content">Claude 如何標記 AI 生成內容</a></li><li><a href="https://www.stoaexchange.com/">Launch HN: Stoa Markets (YC S26) – GPU 和 AI 伺服器市場</a></li></ul><p>(fin)</p>]]>
-    </content>
-    <id>https://blog.marsen.me/2026/08/14/2026/ai-weekly-20260814/</id>
-    <link href="https://blog.marsen.me/2026/08/14/2026/ai-weekly-20260814/"/>
-    <published>2026-08-14T10:11:06.000Z</published>
-    <summary>
-      <![CDATA[<p><img src="/images/ai-weekly/20260814-181834.jpg" alt="AI 週報配圖"></p>
-<h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
-    </summary>
-    <title>[AI生成] 20260814 科技周報</title>
-    <updated>2027-01-01T02:45:54.033Z</updated>
+    <updated>2027-01-01T04:56:21.306Z</updated>
   </entry>
 </feed>
