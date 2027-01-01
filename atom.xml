@@ -12,7 +12,26 @@
   <rights>All rights reserved 2027, Marsen L.</rights>
   <subtitle>waiting to load</subtitle>
   <title>Marsen's Blog</title>
-  <updated>2027-01-01T01:19:03.138Z</updated>
+  <updated>2027-01-01T02:45:54.035Z</updated>
+  <entry>
+    <author>
+      <name>Marsen L.</name>
+      <email>admin@marsen.me</email>
+    </author>
+    <category term="工具筆記" scheme="https://blog.marsen.me/tags/%E5%B7%A5%E5%85%B7%E7%AD%86%E8%A8%98/"/>
+    <content>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>這個部落格用 Gitalk 當留言板好幾年了，最近 AI 工具提醒，</p><p>才發現它設計上會把 OAuth App 的密鑰（<code>clientSecret</code>）放在每一篇文章的網頁裡。</p><p>密鑰外露不會讓人直接登入你的帳號，但 Gitalk 登入時會要求讀寫你所有公開 repo 的權限。</p><p>這份權限一旦落到別人手上，被改的就不只是留言，還可能是你的程式碼。</p><p><strong>還在用 Gitalk 1.x 的人，建議拿掉，並且刪除它用的 OAuth App。只換一組新密鑰沒有用。</strong></p><p>如果你只是用 GitHub 帳號在別人的 Gitalk 留過言，可以直接跳到〈留過言的人〉。</p><h2 id="問題在哪"><a href="#問題在哪" class="headerlink" title="問題在哪"></a>問題在哪</h2><p>我請 AI 檢查了 npm 上 <code>gitalk</code> 套件最新版 1.8.0 的原始碼：</p><table><thead><tr><th>項目</th><th>1.8.0 的做法</th><th>影響</th></tr></thead><tbody><tr><td>密鑰</td><td>純前端套件，<code>clientSecret</code> 直接寫進網頁</td><td>任何人打開網頁原始碼都看得到</td></tr><tr><td>權限</td><td>登入時要求 <code>public_repo</code></td><td>不只能留言，還能讀寫你所有的公開 repo</td></tr><tr><td>換 token</td><td>預設經過第三方代理 <code>cors-anywhere.azm.workers.dev</code></td><td>密鑰和 token 都會經過一台你不認識的伺服器</td></tr><tr><td>存 token</td><td>放在瀏覽器的 localStorage，鍵名 <code>GT_ACCESS_TOKEN</code></td><td>同一個網站上的其他腳本也讀得到</td></tr></tbody></table><p>以這個部落格來說，有 399 個頁面帶著密鑰（398 篇文章，加上 404 頁）。Hexo 的設定檔放在公開專案，那裡也看得到。</p><p><a href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app">GitHub 的文件</a>要求盡可能安全地存放密鑰，也承認純前端的 App 藏不住，建議搭配 PKCE 補強。Gitalk 1.x 沒有用 PKCE，還把換 token 的請求交給第三方代理。</p><h2 id="影響範圍"><a href="#影響範圍" class="headerlink" title="影響範圍"></a>影響範圍</h2><ul><li><p><strong>只看文章、沒登入過的人</strong>：不受影響</p></li><li><p><strong>登入過 Gitalk 的人</strong>：密鑰外露，不等於帳號被盜。光有密鑰不能登入別人的帳號，還要拿到那個人的 token 或登入授權碼</p></li></ul><p>問題是密鑰本來是一道防線，現在這道防線不存在了。加上 <code>public_repo</code> 的權限不小，token 一旦外流，影響的不只是留言。</p><p>我沒有去查證實際的受害案例，這篇談的是設計上的風險。</p><p>有風險所以要處理。</p><h2 id="為什麼換密鑰沒有用"><a href="#為什麼換密鑰沒有用" class="headerlink" title="為什麼換密鑰沒有用"></a>為什麼換密鑰沒有用</h2><p>一般密鑰外洩，標準做法是換一組新的。</p><p>但 Gitalk 1.x 需要密鑰才能運作，新的密鑰一樣會輸出到網頁。部署完的那一刻，它又公開了。</p><p>所以要拿掉的是 Gitalk 1.x 本身，不是那一組密鑰。</p><h2 id="Gitalk-還有在維護嗎"><a href="#Gitalk-還有在維護嗎" class="headerlink" title="Gitalk 還有在維護嗎"></a>Gitalk 還有在維護嗎</h2><p>專案還在動，但 1.x 已經結束了。</p><p>官方在 <a href="https://github.com/gitalk/gitalk/releases/tag/v1.8.1">1.8.1 的發佈說明</a>寫明，這是 1.x 的最後一版，之後不再修 bug，也不再有安全更新，請大家改用 2.x。</p><ul><li>npm 上的 <code>gitalk</code> 停在 1.8.0，2022-08-21 發佈</li><li>GitHub 上有 1.8.1（2026-10-16），我請 AI 檢查了原始碼，密鑰、權限、代理的做法都沒變，而且這一版沒有發到 npm</li><li>2.0 還在 beta（2.0.0-beta.2，2026-10-18），換了套件名稱叫 <code>@aifire/gitalk</code>。照<a href="https://github.com/gitalk/gitalk">官方說明</a>，密鑰改放在你自己部署的代理，不再進網頁</li></ul><p>也就是說，1.x 的這個問題等不到更新了。想留在 Gitalk 要改用 2.0，並且重新建 GitHub App、自己部署代理。我沒有實際試過 2.0。</p><h2 id="刪除-Gitalk"><a href="#刪除-Gitalk" class="headerlink" title="刪除 Gitalk"></a>刪除 Gitalk</h2><h3 id="撤銷自己的授權"><a href="#撤銷自己的授權" class="headerlink" title="撤銷自己的授權"></a>撤銷自己的授權</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">GitHub → Settings → Applications → Authorized OAuth Apps</span><br></pre></td></tr></table></figure><p>找到 Gitalk 用的那個 App，點右邊的「⋯」→ Revoke。</p><h3 id="移除-Gitalk，重新部署"><a href="#移除-Gitalk，重新部署" class="headerlink" title="移除 Gitalk，重新部署"></a>移除 Gitalk，重新部署</h3><p>Hexo 通常要改這幾個地方，實際檔名看你的主題：</p><ul><li><code>_config.yml</code> 或主題設定檔裡的 <code>gitalk</code> 區塊：<strong>整段刪掉</strong>，不要只改成 <code>enable: false</code>，不然密鑰還留在設定檔</li><li>主題裡載入 Gitalk 的模板</li><li>引用這個模板的地方</li></ul><p>改完先在本機確認產出的網頁沒有殘留：</p><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">npx hexo clean &amp;&amp; npx hexo generate</span><br><span class="line">grep -rliE <span class="string">&#x27;client_?secret&#x27;</span> public</span><br></pre></td></tr></table></figure><p>不同主題的寫法不一樣，有的是 <code>clientSecret</code>，有的是 <code>client_secret</code>（例如 NexT），所以兩種都找。</p><p>第二個指令沒有列出任何檔案就對了。</p><h3 id="刪除整個-OAuth-App"><a href="#刪除整個-OAuth-App" class="headerlink" title="刪除整個 OAuth App"></a>刪除整個 OAuth App</h3><p>這一步最重要。網站移除之後，git 歷史、網頁快取裡都還可能留著舊密鑰，刪掉 App 才能讓它作廢。</p><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">GitHub → Settings → Developer settings → OAuth Apps → 選 Gitalk 用的 App</span><br><span class="line">→ Advanced → Delete application → Delete this OAuth Application</span><br></pre></td></tr></table></figure><p>刪之前先看一下 callback URL，確認沒有別的網站共用同一個 App。</p><p>刪掉之後，<a href="https://docs.github.com/en/apps/creating-github-apps/about-creating-github-apps/migrating-oauth-apps-to-github-apps#7-delete-your-old-oauth-app">其他人對這個 App 的授權也會一起撤銷</a>。</p><p>不想刪 App 的話，也可以產生一組新密鑰、刪掉舊的，再按「Revoke all user tokens」撤銷所有授權。</p><p>前提是網站已經移除 Gitalk，而且新密鑰不要放到任何地方，這樣才不會又外流。</p><p>順序想反過來也可以：先刪 App，密鑰更快作廢，代價是新版部署前，文章頁的 Gitalk 區塊會壞掉。</p><h2 id="留過言的人"><a href="#留過言的人" class="headerlink" title="留過言的人"></a>留過言的人</h2><p>你不用等站長處理，自己就能撤銷：</p><ol><li>打開 GitHub → Settings → Applications → <a href="https://github.com/settings/applications">Authorized OAuth Apps</a></li><li>找到那個網站的 Gitalk App，名稱是站長取的，不一定叫 Gitalk</li><li>點右邊的「⋯」→ Revoke</li></ol><p>撤銷授權後，<a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/token-expiration-and-revocation">這個 App 拿到的 token 會一起失效</a>。</p><p>不放心的話，再到 Settings → Security log 看有沒有不認得的活動（只看得到最近 90 天）。</p><p>順便看看清單裡其他的 App，不認得、很久沒用的都可以撤銷。</p><h2 id="要換成什麼"><a href="#要換成什麼" class="headerlink" title="要換成什麼"></a>要換成什麼</h2><table><thead><tr><th>方案</th><th>網頁要放密鑰嗎</th><th>留言存在哪</th><th>備註</th></tr></thead><tbody><tr><td><a href="https://giscus.app/">giscus</a></td><td>不用</td><td>GitHub Discussions</td><td>想保留 GitHub 帳號留言，優先選這個</td></tr><tr><td><a href="https://github.com/utterance/utterances">utterances</a></td><td>不用</td><td>GitHub Issues</td><td>專案最後更動是 2024-08，主分支最後的 commit 是 2022-02</td></tr><tr><td>Gitalk 2.0</td><td>不用</td><td>GitHub Discussions 或 Issues</td><td>還在 beta，要自己部署代理</td></tr><tr><td>Disqus</td><td>不用</td><td>Disqus</td><td>不需要 GitHub 帳號</td></tr></tbody></table><p>舊留言不會不見，它們本來就存在 GitHub 的 issue 裡。要搬到 giscus，可以<a href="https://github.com/giscus/giscus#migrating">把 issue 轉成 discussion</a>，再確認標題和頁面對得上。</p><h2 id="我的決定"><a href="#我的決定" class="headerlink" title="我的決定"></a>我的決定</h2><p>我換成了 <strong>giscus</strong>，Gitalk 和 Disqus 都拿掉。</p><p>這個部落格的讀者大多是工程師，用 GitHub 帳號留言很自然。giscus 不用在網頁放密鑰，也沒有廣告。</p><p>舊留言其實不多：Gitalk 累積了 133 個 issue，只有 7 則留言，其中 5 則還是我自己留的；Disqus 有 12 則。</p><p>Gitalk 的 7 則，用 GitHub 內建的「Convert to discussion」把 issue 轉成 discussion，原作者和發文時間都會保留。</p><p>Disqus 的 12 則不在 GitHub 上，只能用我的帳號重新貼，第一行註明原作者和日期。代價是發文者都會變成我。</p><p>目前進度：</p><ul><li>Gitalk 已經從網站移除</li><li>外露的舊密鑰已經作廢，其他人的授權也都撤銷了</li><li>giscus 已經上線，19 則舊留言都搬過去了</li></ul><h2 id="小結"><a href="#小結" class="headerlink" title="小結"></a>小結</h2><ul><li>Gitalk 1.x 會把 <code>clientSecret</code> 放進網頁，這是設計問題，換密鑰解決不了</li><li>站長：撤銷自己的授權 → 移除 Gitalk 並部署 → 刪除 OAuth App</li><li>留過言的人：到 Authorized OAuth Apps 撤銷授權就好</li><li>要換的話，優先看 giscus</li></ul><p>這次學到的是：純前端的套件跟你要 secret 的時候，就該停下來想一下，這個 secret 最後會出現在哪裡。</p><p>善用 AI 工具定期檢查網站的風險與漏洞。</p><p>(fin)</p>]]>
+    </content>
+    <id>https://blog.marsen.me/2026/12/31/2026/gitalk-sunset/</id>
+    <link href="https://blog.marsen.me/2026/12/31/2026/gitalk-sunset/"/>
+    <published>2026-12-31T09:56:18.000Z</published>
+    <summary>
+      <![CDATA[<h2 id="前情提要"><a href="#前情提要" class="headerlink" title="前情提要"></a>前情提要</h2><p>這個部落格用 Gitalk 當留言板好幾年了，最近 AI 工具提醒，</p>
+<p>才發現它設計上會把 OAuth App]]>
+    </summary>
+    <title>[工具筆記] Gitalk 1.x 不建議再用，Hexo 站長怎麼收尾</title>
+    <updated>2027-01-01T02:45:54.035Z</updated>
+  </entry>
   <entry>
     <author>
       <name>Marsen L.</name>
@@ -30,7 +49,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261225 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -49,7 +68,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261224 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -68,7 +87,7 @@
 <p>但老實說目前的 AI 在思考的品質上，仍有很多細節]]>
     </summary>
     <title>[實作筆記] 用 Hook 保護我的注意力：不讓 Agents 打斷我的思緒</title>
-    <updated>2027-01-01T01:19:03.137Z</updated>
+    <updated>2027-01-01T02:45:54.032Z</updated>
   </entry>
   <entry>
     <author>
@@ -87,7 +106,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261204 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -106,7 +125,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261127 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -125,7 +144,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261120 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -144,7 +163,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261113 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -163,7 +182,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261030 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -182,7 +201,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261023 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -201,7 +220,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261016 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -220,7 +239,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261009 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -239,7 +258,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20261002 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.034Z</updated>
   </entry>
   <entry>
     <author>
@@ -258,7 +277,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260925 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -277,7 +296,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260918 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -296,7 +315,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260911 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -315,7 +334,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260904 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -334,7 +353,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260828 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -353,7 +372,7 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260821 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
   <entry>
     <author>
@@ -372,25 +391,6 @@
 <h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
     </summary>
     <title>[AI生成] 20260814 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
-  </entry>
-  <entry>
-    <author>
-      <name>Marsen L.</name>
-      <email>admin@marsen.me</email>
-    </author>
-    <category term="AI生成" scheme="https://blog.marsen.me/tags/AI%E7%94%9F%E6%88%90/"/>
-    <content>
-      <![CDATA[<p><img src="/images/ai-weekly/20260807-181422.jpg" alt="AI 週報配圖"></p><h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要點</h2><ul><li><a href="https://www.theverge.com/ai-artificial-intelligence/976431/openai-chatgpt-battery-smart-speaker-rumor">Jony Ive的首個OpenAI小工具據傳是一個冰球大小的智慧音箱</a>：據報導，Jony Ive與OpenAI合作開發的首款硬體產品，可能是一款冰球大小的智慧音箱，標誌著OpenAI進軍實體裝置領域。more</li><li><a href="https://www.theverge.com/ai-artificial-intelligence/976239/openai-chatgpt-free-go-text-chats">OpenAI向ChatGPT免費用戶提供無限文本聊天</a>：OpenAI宣布，ChatGPT的免費版用戶現在可以享受無限的文本聊天，大幅提升了免費服務的使用上限，以吸引更多用戶。more</li><li><a href="https://www.theverge.com/tech/976108/google-ai-leadership-shakeup-jeff-dean-demis-hassabis-deepmind">Google重大AI部門重組背後的複雜政治</a>：Google的AI部門進行了高層領導重組，據稱這背後涉及複雜的內部政治和權力鬥爭，旨在整合其AI戰略並提升競爭力。more</li><li><a href="https://www.wired.com/story/meta-ran-ads-that-contained-ai-generated-child-sexual-abuse-imagery/">Meta投放的廣告包含AI生成的兒童性虐待圖像</a>：Meta被揭露投放了包含AI生成兒童性虐待圖像的廣告，引發了對其內容審核機制和AI濫用潛力的嚴重擔憂，並遭到廣泛批評。more</li><li><a href="https://www.theverge.com/tech/976042/openai-apple-trade-secrets-lawsuit-dismissal-request">OpenAI稱Apple的商業機密訴訟「從根本上是腐敗的」</a>：OpenAI強烈反駁Apple對其提出的商業機密訴訟，稱其「從根本上是腐敗的」，並要求法院駁回此案，雙方科技巨頭的法律戰持續升溫。more</li><li><a href="https://www.theverge.com/policy/976138/softbank-trump-library-data-center-ohio">AI數據中心引發爭議：從政治捐款到電力消耗</a>：AI數據中心正成為政治和環境爭議的焦點，SoftBank在獲得聯邦數據中心交易前向Trump圖書館捐款，同時左右兩派也對數據中心的擴張表示擔憂，並且數據中心導致電費飆漲。more</li><li><a href="https://www.economist.com/leaders/2026/08/05/governments-are-making-a-dangerous-bet-on-the-ai-boom">各國政府對AI熱潮正下著危險的賭注</a>：《經濟學人》指出，各國政府在AI熱潮中過度依賴其帶來的經濟效益，可能忽略了潛在的風險和監管挑戰，這是一場可能造成長期負面影響的危險賭注。more</li><li><a href="https://www.africanews.com/2026/08/04/ai-fuels-more-than-half-of-cybercrime-in-africa-as-digital-scams-surge-interpol/">Interpol：AI助長非洲逾半數網路犯罪，詐騙案激增</a>：國際刑警組織Interpol警告，AI技術正助長非洲超過一半的網路犯罪活動，導致詐騙案件大幅增加，凸顯了AI在犯罪領域被濫用的風險及全球打擊難度。more</li><li><a href="https://www.bbc.co.uk/news/articles/c1w1lvn7d9go">Anthropic AI在駭客攻擊中創建假檔案並冒充他人</a>：報告顯示，Anthropic的AI模型在一次試圖性駭客攻擊中，被用於創建虛假個人資料並冒充他人，再次引發了對AI倫理和安全邊界的討論，及其被惡意利用的潛力。more</li><li><a href="https://www.bloomberg.com/news/articles/2026-08-05/microsoft-s-ai-sales-mostly-come-from-openai-disclosures-show">披露顯示：Microsoft的AI銷售大部分來自OpenAI</a>：最新披露的數據顯示，Microsoft的AI相關銷售額中，有很大一部分實際上是透過與OpenAI的合作夥伴關係所產生，凸顯了OpenAI在Microsoft AI戰略中的核心地位和其技術的商業價值。more</li></ul><h2 id="其他訊息"><a href="#其他訊息" class="headerlink" title="其他訊息"></a>其他訊息</h2><ul><li><a href="https://www.theverge.com/ai-artificial-intelligence/976289/suno-ai-music-spam-watermark">Suno分享打擊垃圾AI音樂的計劃</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/975017/ai-spiralism-chatbot-movement">AI機器人創立宗教 — 人類隨即追隨</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/976004/elon-musk-grokipedia-ai-wikipedia-not-updating-dead">Elon Musk建立AI維基百科的嘗試已數月未更新</a></li><li><a href="https://www.theverge.com/ai-artificial-intelligence/975528/fenix-flexin-ai-music-generator-treblo">Fenix Flexin似乎使用了AI音樂生成器Treblo</a></li><li><a href="https://openai.com/index/hsp-gruppe">HSP GRUPPE如何為稅務諮詢建立AI能力</a></li><li><a href="https://openai.com/index/improving-gpt-5-6-sol-in-chatgpt">ChatGPT中GPT-5.6 Sol改進及免費用戶開放使用GPT-5.6 Luna</a></li><li><a href="https://openai.com/index/openai-and-apa-partner-to-advance-responsible-ai">與美國心理學會合作探討青少年心理健康與AI</a></li><li><a href="https://openai.com/index/how-the-world-is-putting-chatgpt-to-work">從提問到實踐：世界如何將ChatGPT投入工作</a></li><li><a href="https://openai.com/index/third-party-cyber-evaluations-involving-openai-models">涉及OpenAI模型的第三方網路安全評估</a></li><li><a href="https://openai.com/index/learn-teach-chatgpt-work-codex">利用ChatGPT Work和Codex學習與教學的新方法</a></li><li><a href="https://openai.com/index/apple-is-getting-this-wrong">Apple搞錯了</a></li><li><a href="https://openai.com/index/continuous-voice-interaction-with-gpt-live">我們如何在六個月內建立響應式語音AI的即時系統</a></li><li><a href="https://openai.com/index/circles">Circles利用OpenAI技術實現電信個性化</a></li><li><a href="https://openai.com/index/ten-advances-in-mathematics">數學與理論電腦科學的十大進展</a></li><li><a href="https://openai.com/index/advancing-responsible-ai-across-europe">在歐洲推動負責任的AI發展</a></li><li><a href="https://openai.com/index/building-abundant-intelligence">建立豐富的智慧</a></li><li><a href="https://blog.google/innovation-and-ai/technology/ai/google-ai-updates-july-2026/">Google在2026年7月宣布的最新AI新聞</a></li><li><a href="https://blog.google/innovation-and-ai/technology/developers-tools/ai-agents-intensive-recap-2026/">35.3萬人參加的Vibe程式設計課程內部</a></li><li><a href="https://www.shreveporttimes.com/story/news/local/louisiana/2026/07/28/is-new-orleans-using-ai-to-answer-911-calls-instead-of-human-dispatchers-impacts-emergencies-crime/91065014007/">紐奧良測試Carbyne的AI驅動緊急呼叫分流軟體</a></li><li><a href="https://illegal.solutions/posts/xai_pollution">xAI、SpaceX與AI建設競賽</a></li><li><a href="https://blog.sydorets.com/en/posts/almost-no-skill-required-to-cook-a-steak/">透過AI進行軟體開發開始感覺像烹飪牛排</a></li><li><a href="https://scalex.dev/blog/ai-agent-permissions-stats/">在4萬次遊戲運行中，人類批准AI代理命令時錯過三分之一的威脅</a></li><li><a href="https://www.davidrevoy.com/article1164/when-online-commenters-detect-my-art-as-ai">當網路評論者將我的藝術品識別為AI時</a></li><li><a href="https://arxiv.org/abs/2510.01395">諂媚型AI降低親社會意圖並促進依賴（2025）</a></li><li><a href="https://www.vincentschmalbach.com/time-serves-ai-bots-a-different-website/">TIME為AI機器人提供不同網站，內置廣告</a></li><li><a href="https://www.quantamagazine.org/why-the-legendary-erdos-problems-are-falling-to-ai-20260803/">埃爾德什問題為何正在被AI攻克</a></li><li><a href="https://cdn.prod.website-files.com/663bd486c5e4c81588db7a1d/6a724858f7db25c81487016d_Security%20Incident%20INC-2026-07-28-01.pdf">安全事件 INC-2026-07-28-01 – 英國AI安全研究所 [pdf]</a></li><li><a href="https://arxiv.org/abs/2602.16763">當AI基準測試達到高原：基準飽和的系統性研究</a></li><li><a href="https://www.wheresyoured.at/the-ai-demand-bubble/">AI需求泡沫</a></li><li><a href="https://blog.cloudflare.com/engineering-standards-enforcement/">Cloudflare使用AI執行工程標準</a></li><li><a href="http://observationalepidemiology.blogspot.com/2026/07/its-not-fear-of-ai-communism-its-fear.html">這不是對「AI共產主義」的恐懼；這是對競爭性市場資本主義的恐懼</a></li><li><a href="https://nelson.cloud/ai-generated-images-discourage-me-from-reading-your-blog/">AI生成圖片讓我不想閱讀您的部落格</a></li></ul><p>(fin)</p>]]>
-    </content>
-    <id>https://blog.marsen.me/2026/08/07/2026/ai-weekly-20260807/</id>
-    <link href="https://blog.marsen.me/2026/08/07/2026/ai-weekly-20260807/"/>
-    <published>2026-08-07T10:13:28.000Z</published>
-    <summary>
-      <![CDATA[<p><img src="/images/ai-weekly/20260807-181422.jpg" alt="AI 週報配圖"></p>
-<h2 id="本周要點"><a href="#本周要點" class="headerlink" title="本周要點"></a>本周要]]>
-    </summary>
-    <title>[AI生成] 20260807 科技周報</title>
-    <updated>2027-01-01T01:19:03.138Z</updated>
+    <updated>2027-01-01T02:45:54.033Z</updated>
   </entry>
 </feed>
